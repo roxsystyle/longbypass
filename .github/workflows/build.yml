@@ -1,6 +1,7 @@
 name: build
 
 on:
+  push:
   workflow_dispatch:
 
 jobs:
@@ -20,7 +21,7 @@ jobs:
 
           cat > Makefile <<'EOF'
           TARGET := iphone:clang:latest:14.0
-          ARCHS = arm64 arm64e
+          ARCHS = arm64
           INSTALL_TARGET_PROCESSES = MobileLegends
           include $(THEOS)/makefiles/common.mk
           TWEAK_NAME = LongBypass
@@ -51,7 +52,6 @@ jobs:
           #import <UIKit/UIKit.h>
           #import <dlfcn.h>
           #import <mach-o/dyld.h>
-          #import <link.h>
           #import <sys/sysctl.h>
           #import <sys/proc.h>
           #import <sys/stat.h>
@@ -63,7 +63,6 @@ jobs:
           #import <ctype.h>
           #import <string.h>
           #import <strings.h>
-          #import <substrate.h>
 
           static const char* kBad[] = {
               "Tsunde","Powersoft","LongBypass","ESign","TrollStore","Filza",
@@ -141,23 +140,39 @@ jobs:
           static char* h_strstr(const char* h,const char* nd){ if(bad(nd)) return NULL; return o_strstr(h,nd); }
           static char* h_strcasestr(const char* h,const char* nd){ if(bad(nd)) return NULL; return o_strcasestr(h,nd); }
 
-          static void install(void){
-              MSHookFunction((void*)&_dyld_image_count,(void*)h_cnt,(void**)&o_cnt);
-              MSHookFunction((void*)&_dyld_get_image_name,(void*)h_name,(void**)&o_name);
-              MSHookFunction((void*)&_dyld_get_image_header,(void*)h_hdr,(void**)&o_hdr);
-              MSHookFunction((void*)&stat,(void*)h_stat,(void**)&o_stat);
-              MSHookFunction((void*)&lstat,(void*)h_lstat,(void**)&o_lstat);
-              MSHookFunction((void*)&access,(void*)h_access,(void**)&o_access);
-              MSHookFunction((void*)&fopen,(void*)h_fopen,(void**)&o_fopen);
-              MSHookFunction((void*)&open,(void*)h_open,(void**)&o_open);
-              MSHookFunction((void*)&opendir,(void*)h_opendir,(void**)&o_opendir);
-              MSHookFunction((void*)&sysctl,(void*)h_sysctl,(void**)&o_sysctl);
-              MSHookFunction((void*)&getenv,(void*)h_getenv,(void**)&o_getenv);
-              MSHookFunction((void*)&strstr,(void*)h_strstr,(void**)&o_strstr);
-              MSHookFunction((void*)&strcasestr,(void*)h_strcasestr,(void**)&o_strcasestr);
-          }
+          __attribute__((used, section("__DATA,__interpose")))
+          static struct { const void *repl; const void *orig; } g_interpose[] = {
+              { (const void *)h_cnt, (const void *)_dyld_image_count },
+              { (const void *)h_name, (const void *)_dyld_get_image_name },
+              { (const void *)h_hdr, (const void *)_dyld_get_image_header },
+              { (const void *)h_stat, (const void *)stat },
+              { (const void *)h_lstat, (const void *)lstat },
+              { (const void *)h_access, (const void *)access },
+              { (const void *)h_fopen, (const void *)fopen },
+              { (const void *)h_open, (const void *)open },
+              { (const void *)h_opendir, (const void *)opendir },
+              { (const void *)h_sysctl, (const void *)sysctl },
+              { (const void *)h_getenv, (const void *)getenv },
+              { (const void *)h_strstr, (const void *)strstr },
+              { (const void *)h_strcasestr, (const void *)strcasestr },
+          };
 
-          %ctor { rebuild(); install(); }
+          __attribute__((constructor)) static void init_bypass(void) {
+              o_cnt = (uint32_t(*)(void))dlsym(RTLD_NEXT, "dyld_image_count");
+              o_name = (const char*(*)(uint32_t))dlsym(RTLD_NEXT, "dyld_get_image_name");
+              o_hdr = (const struct mach_header*(*)(uint32_t))dlsym(RTLD_NEXT, "dyld_get_image_header");
+              o_stat = (int(*)(const char*,struct stat*))dlsym(RTLD_NEXT, "stat");
+              o_lstat = (int(*)(const char*,struct stat*))dlsym(RTLD_NEXT, "lstat");
+              o_access = (int(*)(const char*,int))dlsym(RTLD_NEXT, "access");
+              o_fopen = (FILE*(*)(const char*,const char*))dlsym(RTLD_NEXT, "fopen");
+              o_open = (int(*)(const char*,int,...))dlsym(RTLD_NEXT, "open");
+              o_opendir = (DIR*(*)(const char*))dlsym(RTLD_NEXT, "opendir");
+              o_sysctl = (int(*)(int*,u_int,void*,size_t*,void*,size_t))dlsym(RTLD_NEXT, "sysctl");
+              o_getenv = (char*(*)(const char*))dlsym(RTLD_NEXT, "getenv");
+              o_strstr = (char*(*)(const char*,const char*))dlsym(RTLD_NEXT, "strstr");
+              o_strcasestr = (char*(*)(const char*,const char*))dlsym(RTLD_NEXT, "strcasestr");
+              rebuild();
+          }
           EOF
 
       - name: Build dylib
