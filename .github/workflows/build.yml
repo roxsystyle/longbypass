@@ -7,10 +7,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: compile
         run: |
-          xcrun --sdk iphoneos clang -arch arm64 -dynamiclib -fobjc-arc -O2 -miphoneos-version-min=14.0 -framework Foundation -framework UIKit -o LongBypass.dylib Bypass.m
-          codesign -s - --force LongBypass.dylib
-          ls -lh LongBypass.dylib
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang++ -arch arm64 -dynamiclib -fobjc-arc -O2 -isysroot "$SDK" -miphoneos-version-min=14.0 -framework Foundation -framework UIKit -framework QuartzCore -o LongESP.dylib RuntimeESP.mm
+          codesign -s - --force LongESP.dylib
+          ls -lh LongESP.dylib
       - uses: actions/upload-artifact@v4
         with:
-          name: LongBypass-dylib
-          path: LongBypass.dylib
+          name: LongESP-dylib
+          path: LongESP.dylib
